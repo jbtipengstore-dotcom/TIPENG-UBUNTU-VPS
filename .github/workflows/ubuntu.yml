@@ -1,0 +1,24 @@
+
+name: TIPENG UBUNTU 22.04
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Informasi Ubuntu
+        run: |
+          echo "TIPENG UBUNTU VPS"
+          cat /etc/os-release
+          echo "CPU:"
+          nproc
+          echo "RAM:"
+          free -h
+          echo "Disk:"
+          df -h
+          echo "Ubuntu siap digunakan"
+          
