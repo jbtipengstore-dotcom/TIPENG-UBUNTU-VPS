@@ -1,24 +1,41 @@
 
-name: TIPENG UBUNTU 22.04
+name: TIPENG UBUNTU VPS
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   ubuntu:
     runs-on: ubuntu-22.04
-    timeout-minutes: 350
+    timeout-minutes: 10
 
     steps:
-      - name: Informasi Ubuntu
+      - name: Informasi Server
         run: |
-          echo "TIPENG UBUNTU VPS"
+          echo "================================"
+          echo "       TIPENG UBUNTU VPS"
+          echo "================================"
+          echo "OS:"
           cat /etc/os-release
+          echo "USERNAME:"
+          whoami
+          echo "HOSTNAME:"
+          hostname
           echo "CPU:"
           nproc
+          lscpu
           echo "RAM:"
           free -h
-          echo "Disk:"
+          echo "STORAGE:"
           df -h
-          echo "Ubuntu siap digunakan"
-          
+          echo "PRIVATE IP:"
+          hostname -I
+          echo "PUBLIC OUTBOUND IP:"
+          curl -s https://api.ipify.org || true
+          echo
+          echo "================================"
+          echo "       SERVER TEST COMPLETE"
+          echo "================================"
