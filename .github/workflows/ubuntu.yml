@@ -1,5 +1,5 @@
 
-name: TIPENG UBUNTU VPS
+name: TIPENG VPS SSH TRIAL
 
 on:
   workflow_dispatch:
@@ -10,32 +10,48 @@ permissions:
 jobs:
   ubuntu:
     runs-on: ubuntu-22.04
-    timeout-minutes: 10
+    timeout-minutes: 350
 
     steps:
-      - name: Informasi Server
+      - name: Install SSH Server
+        env:
+          SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y openssh-server
+          
+          echo "runner:${SSH_PASSWORD}" | sudo chpasswd
+          
+          echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/99-tipeng.conf
+          echo "PermitRootLogin no" | sudo tee -a /etc/ssh/sshd_config.d/99-tipeng.conf
+          echo "AllowUsers runner" | sudo tee -a /etc/ssh/sshd_config.d/99-tipeng.conf
+          
+          sudo sshd -t
+          sudo systemctl enable --now ssh
+          sudo systemctl restart ssh
+
+      - name: Connect Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          hostname: tipeng-ubuntu-${{ github.run_id }}
+
+      - name: Show SSH Information
         run: |
           echo "================================"
-          echo "       TIPENG UBUNTU VPS"
+          echo "       TIPENG VPS SSH"
           echo "================================"
-          echo "OS:"
-          cat /etc/os-release
-          echo "USERNAME:"
-          whoami
-          echo "HOSTNAME:"
-          hostname
-          echo "CPU:"
-          nproc
-          lscpu
-          echo "RAM:"
-          free -h
-          echo "STORAGE:"
-          df -h
-          echo "PRIVATE IP:"
-          hostname -I
-          echo "PUBLIC OUTBOUND IP:"
-          curl -s https://api.ipify.org || true
-          echo
+          echo "OS: Ubuntu 22.04"
+          echo "Username: runner"
+          echo "SSH Port: 22"
+          echo "Tailscale IP:"
+          tailscale ip -4
           echo "================================"
-          echo "       SERVER TEST COMPLETE"
+          echo "VPS SIAP DIGUNAKAN"
           echo "================================"
+
+      - name: Keep Server Alive
+        run: |
+          echo "TIPENG VPS sedang berjalan"
+          sleep 20400
