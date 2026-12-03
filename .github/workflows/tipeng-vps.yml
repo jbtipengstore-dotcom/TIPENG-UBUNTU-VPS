@@ -1,0 +1,82 @@
+name: TIPENG VPS SSH TRIAL
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: "ID permintaan dari panel TIPENG"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tipeng-vps-trial
+  cancel-in-progress: false
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - name: Install and configure SSH
+        env:
+          SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SSH_PASSWORD:-}" ]; then
+            echo "::error::Repository secret SSH_PASSWORD belum diatur."
+            exit 1
+          fi
+          sudo apt-get update
+          sudo apt-get install -y openssh-server curl
+          echo "runner:${SSH_PASSWORD}" | sudo chpasswd
+          echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/99-tipeng.conf >/dev/null
+          echo "PermitRootLogin no" | sudo tee -a /etc/ssh/sshd_config.d/99-tipeng.conf >/dev/null
+          echo "AllowUsers runner" | sudo tee -a /etc/ssh/sshd_config.d/99-tipeng.conf >/dev/null
+          sudo sshd -t
+          sudo systemctl enable --now ssh
+          sudo systemctl restart ssh
+
+      - name: Connect private Tailscale network
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          hostname: tipeng-vps-${{ github.run_id }}
+
+      - name: Report connection details to panel
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          CALLBACK_SECRET: ${{ secrets.TIPENG_CALLBACK_SECRET }}
+          CALLBACK_URL: https://tipeng.co-id.id/tipeng-vps/callback.php
+        run: |
+          set -euo pipefail
+          IP="$(tailscale ip -4 | head -n1)"
+          echo "TIPENG VPS CONNECTED"
+          echo "Ubuntu 22.04 | SSH port 22 | username runner"
+          echo "Tailscale IP: ${IP}"
+          curl --fail --silent --show-error \
+            -H "Content-Type: application/json" \
+            -H "X-Tipeng-Secret: ${CALLBACK_SECRET}" \
+            -d "{\"request_id\":\"${REQUEST_ID}\",\"status\":\"running\",\"tailscale_ip\":\"${IP}\",\"run_id\":${GITHUB_RUN_ID}}" \
+            "${CALLBACK_URL}"
+
+      - name: Keep trial runner alive
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          CALLBACK_SECRET: ${{ secrets.TIPENG_CALLBACK_SECRET }}
+          CALLBACK_URL: https://tipeng.co-id.id/tipeng-vps/callback.php
+        run: |
+          set -u
+          report_stopped() {
+            curl --silent --max-time 8 \
+              -H "Content-Type: application/json" \
+              -H "X-Tipeng-Secret: ${CALLBACK_SECRET}" \
+              -d "{\"request_id\":\"${REQUEST_ID}\",\"status\":\"stopped\",\"run_id\":${GITHUB_RUN_ID}}" \
+              "${CALLBACK_URL}" >/dev/null 2>&1 || true
+          }
+          trap report_stopped EXIT
+          echo "Trial VPS aktif. Batas job GitHub Actions berlaku."
+          sleep 20400
+          
